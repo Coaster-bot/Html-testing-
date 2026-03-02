@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pro Drawing Board 🎨</title>
+<style>
+  /* --- General Styles --- */
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #1b1b1b;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  h1 {
+    color: #ffd700;
+    margin: 10px 0;
+    text-align: center;
+  }
+
+  /* --- Toolbar Styles --- */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    background: #222;
+    padding: 10px;
+    border-bottom: 2px solid #444;
+    border-radius: 0 0 10px 10px;
+    margin-bottom: 10px;
+  }
+
+  .toolbar label, .toolbar input, .toolbar button {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .toolbar button, .toolbar input[type="file"] {
+    background: #ffd700;
+    color: #1b1b1b;
+    border: none;
+    padding: 6px 12px;
+    cursor: pointer;
+    border-radius: 5px;
+    font-weight: bold;
+    transition: all 0.2s;
+  }
+
+  .toolbar button:hover, .toolbar input[type="file"]:hover {
+    background: #e6c200;
+  }
+
+  .toolbar input[type="color"], .toolbar input[type="range"] {
+    cursor: pointer;
+  }
+
+  /* --- Canvas Styles --- */
+  .canvas-container {
+    background: #111;
+    border: 2px solid #444;
+    border-radius: 10px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  canvas {
+    background: #fff;
+    display: block;
+    touch-action: none;
+    cursor: crosshair;
+    border-radius: 8px;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    canvas {
+      width: 90vw;
+      height: 60vh;
+    }
+  }
+</style>
+</head>
+<body>
+
+<h1>Pro Drawing Board 🎨</h1>
+
+<div class="toolbar">
+  <label for="color">Brush:</label>
+  <input type="color" id="color" value="#ffd700">
+
+  <label for="size">Size:</label>
+  <input type="range" id="size" min="1" max="50" value="5">
+
+  <button id="undo">Undo</button>
+  <button id="redo">Redo</button>
+  <button id="clear">Clear</button>
+  <button id="save">Save</button>
+
+  <label for="bgImage" style="cursor:pointer;">Background</label>
+  <input type="file" id="bgImage" accept="image/*">
+</div>
+
+<div class="canvas-container">
+  <canvas id="drawing-board"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("drawing-board");
+const ctx = canvas.getContext("2d");
+
+const colorPicker = document.getElementById("color");
+const sizePicker = document.getElementById("size");
+const clearBtn = document.getElementById("clear");
+const undoBtn = document.getElementById("undo");
+const redoBtn = document.getElementById("redo");
+const saveBtn = document.getElementById("save");
+const bgImageInput = document.getElementById("bgImage");
+
+let isDrawing = false;
+let lastX = 0;
+let lastY = 0;
+
+// Undo / Redo
+let history = [];
+let redoHistory = [];
+
+// Canvas zoom / pan
+let scale = 1;
+let panX = 0;
+let panY = 0;
+let isPanning = false;
+let startPanX = 0;
+let startPanY = 0;
+
+// Resize canvas
+function resizeCanvas() {
+  canvas.width = window.innerWidth*0.8;
+  canvas.height = window.innerHeight*0.6;
+  redrawHistory();
+}
+resizeCanvas();
+window.addEventListener("resize", resizeCanvas);
+
+// Save current state
+function saveHistory() {
+  history.push(ctx.getImageData(0,0,canvas.width,canvas.height));
+  if(history.length>50) history.shift();
+  redoHistory = [];
+}
+
+// Redraw last state
+function redrawHistory() {
+  ctx.setTransform(1,0,0,1,0,0); // reset transform
+  if(history.length>0) {
+    ctx.putImageData(history[history.length-1],0,0);
+  } else {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+  }
+  ctx.setTransform(scale,0,0,scale,panX,panY); // apply zoom/pan
+}
+
+// Draw line
+function drawLine(x,y){
+  ctx.strokeStyle = colorPicker.value;
+  ctx.lineWidth = sizePicker.value;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(lastX,lastY);
+  ctx.lineTo(x,y);
+  ctx.stroke();
+  lastX = x;
+  lastY = y;
+}
+
+// Mouse drawing
+canvas.addEventListener("mousedown", e=>{
+  if(e.button===1){
+    isPanning=true;
+    startPanX=e.clientX-panX;
+    startPanY=e.clientY-panY;
+  } else{
+    isDrawing=true;
+    const rect=canvas.getBoundingClientRect();
+    lastX=(e.clientX-rect.left);
+    lastY=(e.clientY-rect.top);
+    saveHistory();
+  }
+});
+canvas.addEventListener("mousemove", e=>{
+  const rect=canvas.getBoundingClientRect();
+  if(isPanning){
+    panX=e.clientX-startPanX;
+    panY=e.clientY-startPanY;
+    redrawHistory();
+  } else if(isDrawing){
+    drawLine(e.clientX-rect.left,e.clientY-rect.top);
+  }
+});
+canvas.addEventListener("mouseup",()=>{isDrawing=false;isPanning=false;});
+canvas.addEventListener("mouseout",()=>{isDrawing=false;isPanning=false;});
+
+// Touch drawing
+canvas.addEventListener("touchstart",e=>{
+  e.preventDefault();
+  isDrawing=true;
+  const touch=e.touches[0];
+  const rect=canvas.getBoundingClientRect();
+  lastX=touch.clientX-rect.left;
+  lastY=touch.clientY-rect.top;
+  saveHistory();
+});
+canvas.addEventListener("touchmove",e=>{
+  e.preventDefault();
+  if(!isDrawing) return;
+  const touch=e.touches[0];
+  const rect=canvas.getBoundingClientRect();
+  drawLine(touch.clientX-rect.left,touch.clientY-rect.top);
+});
+canvas.addEventListener("touchend",()=>{isDrawing=false});
+canvas.addEventListener("touchcancel",()=>{isDrawing=false});
+
+// Undo / Redo
+undoBtn.addEventListener("click",()=>{
+  if(history.length>0){
+    redoHistory.push(history.pop());
+    redrawHistory();
+  }
+});
+redoBtn.addEventListener("click",()=>{
+  if(redoHistory.length>0){
+    history.push(redoHistory.pop());
+    redrawHistory();
+  }
+});
+
+// Clear
+clearBtn.addEventListener("click",()=>{
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  saveHistory();
+});
+
+// Save
+saveBtn.addEventListener("click",()=>{
+  const link=document.createElement("a");
+  link.download="drawing.png";
+  link.href=canvas.toDataURL();
+  link.click();
+});
+
+// Background image
+bgImageInput.addEventListener("change",e=>{
+  const file=e.target.files[0];
+  if(!file) return;
+  const img=new Image();
+  img.onload=()=>{
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    saveHistory();
+  };
+  img.src=URL.createObjectURL(file);
+});
+
+// Zoom
+canvas.addEventListener("wheel",e=>{
+  e.preventDefault();
+  const zoom=e.deltaY<0?1.1:0.9;
+  scale*=zoom;
+  const rect=canvas.getBoundingClientRect();
+  panX-=(rect.width/2)*(zoom-1);
+  panY-=(rect.height/2)*(zoom-1);
+  redrawHistory();
+});
+</script>
+
+</body>
+</html>
